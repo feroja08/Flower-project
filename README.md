@@ -1,6 +1,8 @@
 # Flower-project
 🌺 Animated Flower Bouquet Website
+
     🌼 About the Project 🌼
+    
 A beautiful animated flower bpuquet website created using HTML, CSS and JavaScript. The animation features a blue butterfly flying across the screen, leaving a sparkling tail as a colourful bouquet of roses, lilies and daisies gradually blooms. A personalised message appears to complete the lovely floral experiance.
 
 ✨ Features
