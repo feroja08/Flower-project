@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A bouquet for you</title>
+<meta name="claude:search" content="An animated bouquet. A blue butterfly flies in trailing white dust, then roses, lilies and daisies bloom and a short message writes itself. Tap to replay.">
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#140d2b}
+canvas{display:block;width:100%;height:100%;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="c" role="button" tabindex="0" aria-label="A butterfly brings a blooming bouquet. Tap to replay."></canvas>
+<script>
+// ---- change your writing here ----
+const TITLE = "For You", MESSAGE = "May your days always be in bloom";
+
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const TIE = [550, 590], FLIGHT = 7, STAGES = 8;
+const clamp = t => Math.max(0, Math.min(1, t));
+const ease = t => { t = clamp(t); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * clamp(t));
+const rgb = c => `rgb(${c.map(v => Math.min(255, v) | 0)})`;
+const rand = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+function poly(x, pts, fill) {
+  x.beginPath(); pts.forEach(p => x.lineTo(p[0], p[1])); x.closePath();
+  x.fillStyle = x.strokeStyle = fill; x.lineWidth = .7; x.fill(); x.stroke();
+}
+function dot(x, px, py, r, fill) {
+  x.beginPath(); x.arc(px, py, Math.max(0, r), 0, 7); x.fillStyle = fill; x.fill();
+}
+function line(x, a, b, color, w) {
+  x.beginPath(); x.moveTo(...a); x.lineTo(...b); x.strokeStyle = color; x.lineWidth = w; x.stroke();
+}
+
+// petals: count, length, half width, lean, curl
+const KINDS = {
+  rose: [[5,1,.56,1.25,.9],[5,.92,.52,.95,.6],[5,.84,.46,.68,.35],[4,.76,.4,.45,.1],[4,.66,.34,.26,-.15],[3,.54,.28,.1,-.3]],
+  lily: [[3,1.25,.3,1,1],[3,1.2,.24,.85,1]],
+  daisy: [[19,1,.1,1.45,.2],[17,.9,.09,1.25,.1]]
+};
+function head(kind, base, tip, size, open, seed) {
+  const r = rand(seed), dim = Math.ceil(size * 2.8), c = document.createElement('canvas');
+  c.width = c.height = dim * 2;
+  const x = c.getContext('2d'); x.scale(2, 2);
+  const ce = Math.cos(.75), se = Math.sin(.75), items = [];
+  const L0 = [-.48, .67, .57];
+  const project = p => [dim / 2 + p[0], dim * .56 - (p[1] * ce - p[2] * se), p[1] * se + p[2] * ce];
+  const turn = r() * 6.28, NU = 10, NV = 8;
+  KINDS[kind].forEach(([count, len, wide, lean, curl], ring) => {
+    for (let n = 0; n < count; n++) {
+      const az = turn + ring * 2.4 + n * 6.283 / count + r() * .3 - .15;
+      const theta = lean * (.2 + .8 * open) + r() * .16 - .08, L = size * len * (.93 + r() * .12);
+      const grid = [];
+      for (let i = 0; i <= NU; i++) {
+        grid.push([]);
+        for (let j = 0; j <= NV; j++) {
+          let u = i / NU, v = j / NV * 2 - 1, half;
+          if (kind === 'rose') { u *= 1 - .2 * v * v; half = Math.sin(Math.min(1, u * 1.6 + .08) * Math.PI / 2); }
+          else half = Math.sin(Math.PI * Math.min(1, u * .94 + .04)) ** .7;
+          half *= wide * size;
+          let rad = size * .06, y = 0;
+          for (let k = 0; k < 8; k++) {
+            const a = u * (k + .5) / 8, phi = theta + (1 - a) * .7 + curl * open * a ** 4;
+            rad += Math.sin(phi) * L * u / 8; y += Math.cos(phi) * L * u / 8;
+          }
+          const ang = az + v * half / (rad + half * .7);
+          y += v * v * half * (kind === 'rose' ? .28 : .15) + Math.sin(v * 7 + n) * u ** 3 * size * .02;
+          grid[i].push([rad * Math.sin(ang), y, rad * Math.cos(ang)]);
+        }
+      }
+      for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+        const q = [grid[i][j], grid[i+1][j], grid[i+1][j+1], grid[i][j+1]];
+        const a = q[2].map((v, k) => v - q[0][k]), b = q[3].map((v, k) => v - q[1][k]);
+        const m = [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+        const lit = Math.abs(m[0]*L0[0] + m[1]*L0[1] + m[2]*L0[2]) / (Math.hypot(...m) || 1);
+        const u = (i + .5) / NU;
+        const k = (.42 + .68 * lit) * (.55 + .45 * Math.min(1, u * 1.4)) * (1 + .045 * Math.sin(j * 2.6 + n) * (1 - u));
+        const pts = q.map(project);
+        items.push([pts.reduce((s, p) => s + p[2], 0) / 4,
+          () => poly(x, pts, rgb(mix(base, tip, u ** 1.3).map(v => v * k + 30 * lit ** 6)))]);
+      }
+    }
+  });
+  if (kind !== 'rose') {
+    const N = kind === 'daisy' ? 140 : 7;
+    for (let i = 0; i < N; i++) {
+      const rad = kind === 'daisy' ? Math.sqrt(i / N) * size * .28 : size * .25, a = i * 2.399;
+      const high = kind === 'daisy' ? size * (.22 - (rad / size) ** 2) : size * .75 * open;
+      const p = project([rad * Math.sin(a), high, rad * Math.cos(a)]);
+      items.push([p[2] + size * .1, () => {
+        if (kind === 'lily') line(x, project([0,0,0]).slice(0, 2), [p[0], p[1]], '#d7dc96', 1.5);
+        dot(x, p[0], p[1], kind === 'daisy' ? 2 : 3, kind === 'daisy' ? rgb([240, 185 - i % 6 * 14, 25]) : '#aa5514');
+      }]);
+    }
+  }
+  items.sort((a, b) => a[0] - b[0]).forEach(it => it[1]());
+  return [c, dim];
+}
+
+const red = [[110,0,25],[225,45,70]], pink = [[190,50,100],[255,185,205]], cream = [[215,165,130],[255,245,225]],
+  white = [[205,215,170],[255,255,255]], lilac = [[110,60,160],[225,200,250]];
+const flowers = [[550,205,'lily',pink,80],[405,245,'daisy',white,62],[695,245,'daisy',white,62],
+  [320,335,'lily',lilac,75],[780,335,'lily',lilac,75],[475,300,'rose',cream,70],[625,300,'rose',pink,72],
+  [400,390,'rose',red,75],[700,390,'rose',red,75],[550,385,'rose',red,90],[480,465,'daisy',white,52],[625,465,'rose',pink,62]]
+  .map(([x, y, kind, col, size], i) => ({ x, y, delay: i * .25,
+    frames: Array.from({length: STAGES}, (_, s) => head(kind, ...col, size * .9, s / (STAGES - 1), x * y)) }));
+const R = rand(7);
+const fillers = Array.from({length: 130}, () => {
+  const a = R() * 6.28, d = Math.sqrt(R());
+  return [550 + Math.cos(a) * d * 280, 345 + Math.sin(a) * d * 175];
+});
+
+function leaf(angle, k) {
+  g.save(); g.translate(TIE[0], TIE[1] - 70); g.rotate(-angle * Math.PI / 180); g.scale(k, k);
+  const s = g.createLinearGradient(0, -45, 240, 45);
+  s.addColorStop(0, '#0f3c23'); s.addColorStop(1, '#5fa05a');
+  g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(120, -75, 245, 0); g.quadraticCurveTo(120, 75, 0, 0);
+  g.fillStyle = s; g.fill(); line(g, [0, 0], [235, 0], '#8fbf7a66', 2); g.restore();
+}
+function bouquet(t) {
+  for (const a of [165,145,120,90,60,35,15]) leaf(a, ease(t / 2.5));
+  fillers.forEach((p, i) => { if (t > 1 + i * .02) { line(g, p, TIE, '#5a825a88', 1); dot(g, ...p, 3, '#f5f0fa'); } });
+  for (const f of flowers) {
+    const grow = ease((t - f.delay) / 2);
+    if (!grow) continue;
+    const x = TIE[0] + (f.x + Math.sin(t * .8 + f.delay * 5) * 4 - TIE[0]) * grow, y = TIE[1] + (f.y - TIE[1]) * grow;
+    g.beginPath(); g.moveTo(...TIE);
+    g.quadraticCurveTo((TIE[0] + x) / 2 + (TIE[0] - x) * .2, (TIE[1] + y) / 2 + 25, x, y);
+    g.strokeStyle = '#326437'; g.lineWidth = 6; g.stroke();
+    const [img, dim] = f.frames[Math.round(ease((t - f.delay - 1.5) / 4) * (STAGES - 1))];
+    g.drawImage(img, x - dim / 2, y - dim / 2, dim, dim);
+  }
+  for (let d = -60; d <= 60; d += 20) line(g, TIE, [550 + d, 680], '#2d6937', 7);
+  const s = g.createLinearGradient(375, 0, 725, 0);
+  s.addColorStop(0, '#f0dcc0'); s.addColorStop(.5, '#d2b08a'); s.addColorStop(.56, '#eed7b4'); s.addColorStop(1, '#a9845f');
+  poly(g, [[375,455],[550,520],[725,455],[590,650],[510,650]], s);
+  for (const k of [-1, 1]) {
+    poly(g, [TIE, [550 + k * 75, 560], [550 + k * 70, 615]], '#a51437');
+    poly(g, [TIE, [550 + k * 45, 665], [550 + k * 20, 670]], '#870a2d');
+  }
+  dot(g, ...TIE, 16, '#c8284b');
+}
+
+const PATH = [[-80,560],[220,250],[550,150],[820,330],[560,520],[300,360],[550,260],[880,190],[1200,40]];
+function path(t) {
+  const u = Math.max(0, Math.min(t / FLIGHT, .999)) * (PATH.length - 1), i = u | 0, f = u - i;
+  const p = [-1,0,1,2].map(k => PATH[Math.max(0, Math.min(PATH.length - 1, i + k))]);
+  return [0, 1].map(d => .5 * (2*p[1][d] + (p[2][d]-p[0][d])*f + (2*p[0][d]-5*p[1][d]+4*p[2][d]-p[3][d])*f*f
+    + (3*p[1][d]-p[0][d]-3*p[2][d]+p[3][d])*f**3));
+}
+function butterfly(t) {
+  const [x, y] = path(t), flap = .25 + .75 * Math.abs(Math.sin(t * 11));
+  const wings = [[[0,1],[8,-21],[22,-37],[42,-44],[58,-41],[52,-15],[40,-2],[20,4]],
+    [[0,3],[22,4],[46,21],[43,33],[32,41],[19,37],[8,23]]];
+  g.save(); g.translate(x, y + Math.sin(t * 9) * 8);
+  for (const side of [-1, 1]) {
+    g.save(); g.scale(side * flap, 1);
+    for (const w of wings) {
+      poly(g, w, '#0f0c19');
+      const s = g.createRadialGradient(0, 0, 3, 0, 0, 55);
+      s.addColorStop(0, '#d8f4ff'); s.addColorStop(.6, '#2f7fe0'); s.addColorStop(1, '#14205a');
+      poly(g, w.map(p => [p[0] * .85 + 2, p[1] * .85]), s);
+      w.slice(1).forEach(p => { line(g, [0, 0], [p[0] * .8, p[1] * .8], '#14205a88', 1); dot(g, p[0] * .93, p[1] * .93, 1.2, '#fff'); });
+    }
+    g.restore();
+    line(g, [0, -18], [side * 14, -40], '#e6e6ff', 1);
+  }
+  line(g, [0, -18], [0, 24], '#281e3c', 6); g.restore();
+}
+function write(text, size, y, k) {
+  const shown = text.slice(0, Math.floor(text.length * clamp(k)));
+  g.font = `${size}px "Great Vibes", cursive`;
+  const x = 550 - g.measureText(text).width / 2;
+  g.fillStyle = '#5a283c'; g.fillText(shown, x + 3, y + 3);
+  g.fillStyle = '#ffdea0'; g.fillText(shown, x, y);
+}
+
+let start = performance.now(), last = start, dust = [];
+const replay = () => { start = performance.now(); dust = []; };
+cv.addEventListener('click', replay);
+cv.addEventListener('keydown', e => { if (e.key === 'r' || e.key === 'Enter') replay(); });
+function frame(now) {
+  const t = Math.max(0, now - start) / 1000, dt = Math.min(.05, Math.max(0, now - last) / 1000); last = now;
+  const d = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  const sky = g.createLinearGradient(0, 0, 0, cv.height);
+  sky.addColorStop(0, '#0c0823'); sky.addColorStop(1, '#4b2350');
+  g.fillStyle = sky; g.fillRect(0, 0, cv.width, cv.height);
+  const k = Math.min(w / 720, h / 750) * d;
+  g.setTransform(k, 0, 0, k, cv.width / 2 - 550 * k, cv.height / 2 - 375 * k);
+  const b = t - FLIGHT * .6;
+  if (b > 0) { g.globalAlpha = ease(b / 2); bouquet(b); g.globalAlpha = 1; }
+  if (t < FLIGHT) for (let i = 0; i < 5; i++) {
+    const p = path(t - Math.random() * dt);
+    dust.push([p[0] + Math.random() * 30 - 15, p[1] + Math.random() * 30, 1 + Math.random() * 2, 1 + Math.random() * 2]);
+  }
+  dust = dust.filter(p => (p[2] -= dt) > 0);
+  for (const p of dust) {
+    p[1] += 14 * dt;
+    const r = p[3] * Math.min(1, p[2]) * (.6 + Math.random() * .7);
+    dot(g, p[0], p[1], r, '#fff');
+    if (p[3] > 2.7) { line(g, [p[0] - r * 3, p[1]], [p[0] + r * 3, p[1]], '#fff', .8); line(g, [p[0], p[1] - r * 3], [p[0], p[1] + r * 3], '#fff', .8); }
+  }
+  if (t < FLIGHT) butterfly(t);
+  write(TITLE, 92, 95, (b - 5) / 1.5);
+  write(MESSAGE, 48, 725, (b - 6.5) / 3);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
